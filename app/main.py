@@ -36,8 +36,8 @@ ADMIN_KEY = os.environ.get("LAB_ADMIN_KEY", "")
 PAYMENT_ROOT = Path("/app/payment")
 PAYMENT_MANIFEST = Path("/app/payment.manifest.json")
 CONTENT_ROOT = Path("/srv/assets/content")
-NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}\.[a-z]{2,4}$")
-CONTENT_PATH_RE = re.compile(r"^content/([A-Za-z0-9_-]{1,40}\.(?:txt|html))$")
+NAME_RE = re.compile(r"\A[A-Za-z0-9_-]{1,40}\.[a-z]{2,4}\Z")
+CONTENT_PATH_RE = re.compile(r"\Acontent/([A-Za-z0-9_-]{1,40}\.(?:txt|html))\Z")
 
 CSP = (
     "default-src 'none'; script-src 'self'; connect-src 'self'; form-action 'self'; "
@@ -197,7 +197,11 @@ def payment_asset(name: str):
     manifest = load_manifest()
     if name not in manifest:
         raise HTTPException(status_code=404, detail="not_found")
-    data = (PAYMENT_ROOT / name).read_bytes()
+    try:
+        data = (PAYMENT_ROOT / name).read_bytes()
+    except OSError:
+        record_alert("payment_asset_integrity", f"pay/{name}", "payment file missing or unreadable")
+        raise HTTPException(status_code=503, detail="payment_asset_integrity_failed")
     if not hmac.compare_digest(sha384_b64(data), manifest[name]):
         record_alert("payment_asset_integrity", f"pay/{name}", "sha384 differs from build-time manifest")
         raise HTTPException(status_code=503, detail="payment_asset_integrity_failed")
