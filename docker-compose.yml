@@ -1,4 +1,4 @@
-name: jusnity-lab-d181-main
+name: jusnity-lab-d181-solution
 
 services:
   db:
@@ -23,7 +23,7 @@ services:
       DATABASE_URL: postgresql://lab_shop_app:lab_shop_app_demo_pass@db:5432/lab_shop
       LAB_ADMIN_KEY: lab_admin_demo_key_change_me
     volumes:
-      - lab_assets:/srv/assets
+      - lab_content:/srv/assets/content
     depends_on:
       db:
         condition: service_healthy
@@ -45,7 +45,7 @@ services:
       - frontend
 
 volumes:
-  lab_assets:
+  lab_content:
 
 networks:
   frontend:

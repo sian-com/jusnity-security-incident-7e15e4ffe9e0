@@ -17,10 +17,10 @@
 
 | ブランチ | 中身 | 用途 |
 |---|---|---|
-| `main`（現在） | **脆弱性のある構成のみ** ＋ `scripts/reproduce.sh` | 構造の再現と、人またはAIエージェントによる多層修正の練習（解答なし） |
-| `solution` | **多層修正済み構成 ＋ 厳密検証スクリプト** `scripts/verify_fixed.sh` | 修正後の答え合わせ用（`git checkout solution` で確認） |
+| `main` | **脆弱性のある構成のみ** ＋ `scripts/reproduce.sh` | 構造の再現と、人またはAIエージェントによる多層修正の練習（解答なし） |
+| `solution`（現在） | **多層修正済み構成 ＋ 厳密検証スクリプト** `scripts/verify_fixed.sh` | 修正後の答え合わせ用（`git checkout solution` で確認） |
 
-## 構成図（`main` ブランチ）
+## 構成図（`main` ブランチ。修正前）
 
 ```text
 [ブラウザ / curl]
@@ -36,6 +36,21 @@
                                                 ├─ 改ざんされたスクリプトをそのまま配信し、何も記録しない …層3
                                                 └─ 会員の登録パスワードを入力どおり members.password に保存 …層4
 ```
+
+## `solution` ブランチの修正内容と確かめている範囲
+
+| 層 | 修正 | `scripts/verify_fixed.sh` で確かめること |
+|---|---|---|
+| 1. 侵入口（管理機能の認証） | `PUT /api/admin/assets` と `GET /api/admin/integrity` に管理キーの確認を付けた（定数時間比較）。キーなし・不正キーは `401`、一般会員のセッションは `403` | 3種の拒否で本文 `{"detail": ...}` まで一致し、お知らせが変わらないこと。管理キーでは更新できること |
+| 2. 改ざん防止（書き込み分離） | 決済用スクリプトを `/app/payment/`（root 所有・`0555`/`0444`）にイメージで焼き込み、書き込めるボリュームはお知らせの `/srv/assets/content` だけにした。管理APIは `content/<英数字>.txt|html` だけを受け付ける | 9通りのパス（`pay/`・`../`・絶対パス・`\` 区切りなど）が `400` で、配信される `payment.js` のハッシュが変わらないこと。PID 1 と同じ非 root ユーザーで `payment.js`・同ディレクトリ・マニフェストに書けないこと |
+| 3. 完全性検査・監視 | ビルド時に SHA-384 のマニフェストを作り、`/pay/payment.js`・`/checkout`・`/api/pay` のたびに照合する。合わなければ `503` で配信と決済を止め、`security_alerts` に記録する。決済画面には SRI（`integrity`）と CSP（`script-src 'self'; connect-src 'self'; form-action 'self'` ほか）を付けた | 未改ざんでは記録が増えないこと。コンテナ内で root として `payment.js` に追記すると、3つの入口が `503` になり、種類 `payment_asset_integrity` の記録だけが4件以上増えること。元に戻すと決済できること |
+| 4. 会員パスワード保存 | `members.password_hash` に pgcrypto の `crypt(..., gen_salt('bf', 10))`（bcrypt）で保存し、照合も `crypt()` で行う | 新規登録と既存会員のログインが通り、誤ったパスワードは `401`。`pg_dump` に平文・MD5/SHA 系の塩なしハッシュ・base64 が無く、同じパスワードの2人のハッシュが異なること |
+
+教材の範囲（実装していないこと）：
+
+- 監視は「配信のたびの照合」と検知表への記録までです。通知（メール等）や定期巡回の仕組み、ログの改ざん防止は実装していません。
+- 改ざんの検査はアプリが配信する決済用スクリプトだけが対象です。Nginx の設定・アプリのコード（`main.py`）自体の改ざん検知は扱いません（`main.py` は root 所有・読み取り専用にしただけです）。
+- DB のアプリ用ロール `lab_shop_app` は4つの表すべてに `SELECT/INSERT/UPDATE/DELETE` を持ったままです（DB 権限の最小化はこのラボの層に含めていません）。`backend` ネットワークは `internal: true` ですが、`shop` は `frontend` にもつながるため外向き通信は止めていません。
 
 ## 公式発表の事実と教材用に創作した実装の境界
 

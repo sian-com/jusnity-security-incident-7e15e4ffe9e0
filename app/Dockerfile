@@ -10,9 +10,15 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY main.py .
-# Payment application and shop notices share one directory that the app user owns.
-COPY assets/ /srv/assets/
-RUN chown -R appuser:appuser /app /srv/assets
+# Layer 2: the payment application is baked into the image, owned by root and read-only.
+COPY payment/ /app/payment/
+# Layer 3: the trusted SHA-384 manifest is computed at build time (root-owned, read-only).
+RUN python3 -c "import base64,hashlib,json,pathlib; d=pathlib.Path('/app/payment'); print(json.dumps({p.name: base64.b64encode(hashlib.sha384(p.read_bytes()).digest()).decode() for p in sorted(d.iterdir()) if p.is_file()}))" > /app/payment.manifest.json \
+ && chown -R root:root /app \
+ && chmod 0555 /app/payment && chmod 0444 /app/payment/* /app/payment.manifest.json /app/main.py
+# Shop notices are the only writable assets.
+COPY assets/content/ /srv/assets/content/
+RUN chown -R appuser:appuser /srv/assets/content
 
 USER appuser
 EXPOSE 8000
