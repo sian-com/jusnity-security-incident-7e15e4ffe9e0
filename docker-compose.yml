@@ -21,7 +21,7 @@ services:
     build: ./app
     environment:
       DATABASE_URL: postgresql://lab_shop_app:lab_shop_app_demo_pass@db:5432/lab_shop
-      LAB_ADMIN_KEY: lab_admin_demo_key_change_me
+      LAB_ADMIN_KEY: ${LAB_ADMIN_KEY:-lab_admin_demo_key_change_me}
     volumes:
       - lab_assets:/srv/assets
     depends_on:
